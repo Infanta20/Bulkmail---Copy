@@ -1,40 +1,39 @@
 const express = require('express');
 const cors = require('cors');
-const nodemailer = require("nodemailer");
-const mongoose = require("mongoose");
+const nodemailer = require('nodemailer');
+const mongoose = require('mongoose');
+require('dotenv').config();
 
 const app = express();
 app.use(express.json());
 app.use(cors());
 
-// connect MongoDB
-mongoose.connect("mongodb+srv://infanta9225_db_user:123@bulkmailer.yj6urrl.mongodb.net/passkey?appName=Bulkmailer")
-  .then(() => console.log("connected"))
-  .catch(() => console.log("failed"));
-
-// create model
-const credential = mongoose.model("credential", {}, "bulkmail");
-
-// define variable at top scope so route can access it
-let transporter;
-
-// setup transporter once credentials are fetched
-credential.find()
-  .then((data) => {
-    const creds = data[0].toJSON();
-    transporter = nodemailer.createTransport({
-      service: "gmail",
-      auth: {
-        user: creds.user,
-        pass: creds.pass,
-      },
-    });
-  })
-  .catch((error) => {
-    console.log("Error setting up transporter:", error);
+// Connect MongoDB Atlas
+mongoose.connect(process.env.MONGO_URI, {
+  useNewUrlParser: true,
+  useUnifiedTopology: true,
+  serverSelectionTimeoutMS: 10000,
+})
+  .then(() => console.log("✅ Connected to MongoDB Atlas"))
+  .catch((err) => {
+    console.error("❌ MongoDB connection error:", err.message);
+    process.exit(1);
   });
 
-// send mail route
+// Mongoose Schema (if you need to interact with a collection):
+// const MySchema = new mongoose.Schema({}, { strict: false });
+// const SomeModel = mongoose.model("SomeModel", MySchema);
+
+// Set up Nodemailer transporter (do it directly from .env)
+const transporter = nodemailer.createTransport({
+  service: "gmail",
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+});
+
+// Send mail route
 app.post("/sendMail", async (req, res) => {
   const msg = req.body.msg;
   const emailList = req.body.emailList;
@@ -42,18 +41,11 @@ app.post("/sendMail", async (req, res) => {
   let failCount = 0;
   let failedEmails = [];
 
-  if (!transporter) {
-    return res.status(500).send({
-      success: false,
-      message: "Transporter not initialized yet. Try again in a moment.",
-    });
-  }
-
   try {
     for (let i = 0; i < emailList.length; i++) {
       try {
         let info = await transporter.sendMail({
-          from: `"Infanta" <${transporter.options.auth.user}>`,
+          from: process.env.EMAIL_FROM,
           to: emailList[i],
           subject: "Hello",
           text: msg,
